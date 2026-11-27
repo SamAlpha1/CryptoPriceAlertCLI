@@ -20,7 +20,7 @@ def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
         body = json.loads(resp.read().decode(), parse_float=Decimal, parse_int=Decimal)
     try:
         return Decimal(str(body[coin][currency]))
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
         raise RuntimeError(f"Price unavailable for coin={coin!r}, currency={currency!r}") from exc
 
 
