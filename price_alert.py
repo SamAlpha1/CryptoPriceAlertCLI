@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from decimal import Decimal, InvalidOperation
 import os
 import time
 from urllib import parse, request
@@ -12,13 +13,13 @@ from urllib import parse, request
 API_URL = "https://api.coingecko.com/api/v3/simple/price"
 
 
-def fetch_price(coin: str, currency: str, timeout: float) -> float:
+def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
     query = parse.urlencode({"ids": coin, "vs_currencies": currency})
     req = request.Request(f"{API_URL}?{query}", headers={"User-Agent": "CryptoPriceAlertCLI/1.0"})
     with request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode())
+        body = json.loads(resp.read().decode(), parse_float=Decimal, parse_int=Decimal)
     try:
-        return float(body[coin][currency])
+        return Decimal(str(body[coin][currency]))
     except (KeyError, TypeError, ValueError) as exc:
         raise RuntimeError(f"Price unavailable for coin={coin!r}, currency={currency!r}") from exc
 
@@ -27,8 +28,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Check crypto prices and trigger simple threshold alerts.")
     parser.add_argument("--coin", default=os.getenv("COIN_ID", "bitcoin"), help="CoinGecko coin ID.")
     parser.add_argument("--currency", default=os.getenv("QUOTE_CURRENCY", "usd"), help="Quote currency.")
-    parser.add_argument("--above", type=float, default=float(os.getenv("ALERT_ABOVE", "nan")))
-    parser.add_argument("--below", type=float, default=float(os.getenv("ALERT_BELOW", "nan")))
+    parser.add_argument("--above", type=Decimal, default=Decimal(os.getenv("ALERT_ABOVE", "NaN")))
+    parser.add_argument("--below", type=Decimal, default=Decimal(os.getenv("ALERT_BELOW", "NaN")))
     parser.add_argument("--interval", type=float, default=float(os.getenv("POLL_INTERVAL", "60")))
     parser.add_argument("--timeout", type=float, default=10.0)
     parser.add_argument("--watch", action="store_true", help="Keep polling until a configured threshold is reached.")
@@ -36,11 +37,11 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def is_number(value: float) -> bool:
-    return value == value
+def is_number(value: Decimal) -> bool:
+    return value.is_finite()
 
 
-def evaluate(price: float, above: float, below: float) -> tuple[bool, str]:
+def evaluate(price: Decimal, above: Decimal, below: Decimal) -> tuple[bool, str]:
     reasons: list[str] = []
     if is_number(above) and price >= above:
         reasons.append(f"price >= {above}")
@@ -53,6 +54,11 @@ def main() -> int:
     args = parse_args()
     if args.interval < 1:
         raise SystemExit("--interval must be at least 1 second.")
+    if args.timeout <= 0:
+        raise SystemExit("--timeout must be greater than zero.")
+    for name, threshold in (("--above", args.above), ("--below", args.below)):
+        if not threshold.is_finite() and not threshold.is_nan():
+            raise SystemExit(f"{name} must be a finite decimal value.")
 
     while True:
         price = fetch_price(args.coin, args.currency, args.timeout)
@@ -60,7 +66,7 @@ def main() -> int:
         payload = {
             "coin": args.coin,
             "currency": args.currency,
-            "price": price,
+            "price": str(price),
             "triggered": triggered,
             "reason": reason or None,
         }
