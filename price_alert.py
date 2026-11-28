@@ -69,6 +69,8 @@ def main() -> int:
             raise SystemExit(f"{name} must be a finite decimal value.")
         if threshold.is_finite() and threshold <= 0:
             raise SystemExit(f"{name} must be greater than zero.")
+    if args.above.is_finite() and args.below.is_finite() and args.below >= args.above:
+        raise SystemExit("--below must be lower than --above when both thresholds are set.")
 
     while True:
         price = fetch_price(args.coin, args.currency, args.timeout)
