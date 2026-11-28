@@ -81,6 +81,10 @@ def main() -> int:
             raise SystemExit(f"{name} must be greater than zero.")
     if args.above.is_finite() and args.below.is_finite() and args.below >= args.above:
         raise SystemExit("--below must be lower than --above when both thresholds are set.")
+    if args.watch and not (args.above.is_finite() or args.below.is_finite()):
+        raise SystemExit("--watch requires at least one finite --above or --below threshold.")
+    if not args.coin.strip() or not args.currency.strip():
+        raise SystemExit("--coin and --currency must be non-empty.")
 
     while True:
         price = fetch_price(args.coin, args.currency, args.timeout)
