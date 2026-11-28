@@ -11,6 +11,7 @@ import time
 from urllib import parse, request
 
 API_URL = "https://api.coingecko.com/api/v3/simple/price"
+MAX_RESPONSE_BYTES = 1_048_576
 
 
 def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
@@ -22,9 +23,11 @@ def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
     req = request.Request(f"{API_URL}?{query}", headers={"User-Agent": "CryptoPriceAlertCLI/1.0"})
     try:
         with request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read()
+            raw = resp.read(MAX_RESPONSE_BYTES + 1)
     except OSError as exc:
         raise RuntimeError("Price API request failed; check connectivity, rate limits, and timeout.") from exc
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise RuntimeError("Price API response exceeds the 1 MiB safety limit.")
     try:
         body = json.loads(raw.decode("utf-8"), parse_float=Decimal, parse_int=Decimal)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
