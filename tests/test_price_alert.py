@@ -57,6 +57,18 @@ class PriceAlertTests(unittest.TestCase):
             value = price_alert.fetch_price("token", "usd", 2)
         self.assertEqual(value, Decimal("0.000000000000000123"))
 
+    def test_fetch_price_reports_network_failures_without_traceback_details(self):
+        with patch.object(price_alert.request, "urlopen", side_effect=OSError("socket details")):
+            with self.assertRaisesRegex(RuntimeError, "Price API request failed"):
+                price_alert.fetch_price("bitcoin", "usd", 2)
+
+    def test_fetch_price_rejects_invalid_json_response(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"not-json"
+        with patch.object(price_alert.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                price_alert.fetch_price("bitcoin", "usd", 2)
+
     def test_fetch_price_reports_missing_market_data(self):
         response = unittest.mock.MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps({"other": {"usd": 1}}).encode()
