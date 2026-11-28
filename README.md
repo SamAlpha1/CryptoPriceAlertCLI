@@ -37,6 +37,16 @@ Alert when Ethereum falls to or below a target:
 python price_alert.py --coin ethereum --below 2500 --watch --interval 30
 ```
 
+
+Monitor several assets in a single pass or watch loop:
+
+```bash
+python price_alert.py --coins bitcoin,ethereum,solana --currency usd --json
+python price_alert.py --coins bitcoin,ethereum,solana --above 100000 --watch --interval 30
+```
+
+The `--coins` option accepts comma-separated CoinGecko IDs, trims whitespace, removes duplicates while preserving order, and rejects empty entries. Each asset produces its own JSON line. In watch mode, the loop continues until at least one monitored asset reaches a configured threshold; each cycle checks every asset before deciding whether to stop.
+
 Use another quote currency:
 
 ```bash
