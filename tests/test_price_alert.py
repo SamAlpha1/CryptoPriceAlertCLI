@@ -116,5 +116,35 @@ class PriceAlertTests(unittest.TestCase):
                 price_alert.fetch_price("token", "usd", 2)
 
 
+    def test_parse_coin_ids_trims_and_deduplicates(self):
+        self.assertEqual(
+            price_alert.parse_coin_ids("bitcoin", " bitcoin, ethereum,bitcoin , solana "),
+            ["bitcoin", "ethereum", "solana"],
+        )
+
+    def test_parse_coin_ids_rejects_empty_entries(self):
+        for raw in ("", "bitcoin,,ethereum", " , "):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "--coins"):
+                price_alert.parse_coin_ids("bitcoin", raw)
+
+    def test_main_checks_every_coin_and_emits_one_json_record_per_coin(self):
+        from argparse import Namespace
+        from io import StringIO
+
+        args = Namespace(
+            interval=60, timeout=10, above=Decimal("100"),
+            below=Decimal("NaN"), coin="bitcoin", coins="bitcoin,ethereum",
+            currency="usd", watch=False, json=True,
+        )
+        output = StringIO()
+        with patch.object(price_alert, "parse_args", return_value=args):
+            with patch.object(price_alert, "fetch_price", side_effect=[Decimal("99"), Decimal("101")]) as fetch:
+                with patch("sys.stdout", output):
+                    self.assertEqual(price_alert.main(), 0)
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], ["bitcoin", "ethereum"])
+        rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([row["coin"] for row in rows], ["bitcoin", "ethereum"])
+        self.assertEqual([row["triggered"] for row in rows], [False, True])
+
 if __name__ == "__main__":
     unittest.main()
