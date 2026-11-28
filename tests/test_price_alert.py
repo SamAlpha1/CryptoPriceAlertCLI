@@ -33,6 +33,17 @@ class PriceAlertTests(unittest.TestCase):
         self.assertTrue(triggered)
         self.assertEqual(reason, "price <= 1.3E-7")
 
+    def test_main_rejects_overlapping_thresholds(self):
+        from argparse import Namespace
+        args = Namespace(
+            interval=60, timeout=10, above=Decimal("100"),
+            below=Decimal("100"), coin="bitcoin", currency="usd",
+            watch=False, json=False,
+        )
+        with patch.object(price_alert, "parse_args", return_value=args):
+            with self.assertRaisesRegex(SystemExit, "--below must be lower"):
+                price_alert.main()
+
     def test_no_threshold_does_not_trigger(self):
         self.assertEqual(
             price_alert.evaluate(Decimal("12.5"), Decimal("NaN"), Decimal("NaN")),
