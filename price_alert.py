@@ -20,8 +20,15 @@ def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
         raise ValueError("timeout must be a finite positive number")
     query = parse.urlencode({"ids": coin, "vs_currencies": currency})
     req = request.Request(f"{API_URL}?{query}", headers={"User-Agent": "CryptoPriceAlertCLI/1.0"})
-    with request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode(), parse_float=Decimal, parse_int=Decimal)
+    try:
+        with request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    except OSError as exc:
+        raise RuntimeError("Price API request failed; check connectivity, rate limits, and timeout.") from exc
+    try:
+        body = json.loads(raw.decode("utf-8"), parse_float=Decimal, parse_int=Decimal)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Price API returned an invalid JSON response.") from exc
     try:
         price = Decimal(str(body[coin][currency]))
         if not price.is_finite() or price <= 0:
