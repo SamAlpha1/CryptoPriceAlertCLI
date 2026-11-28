@@ -69,6 +69,13 @@ class PriceAlertTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
                 price_alert.fetch_price("bitcoin", "usd", 2)
 
+    def test_fetch_price_rejects_oversized_api_response(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"x" * (price_alert.MAX_RESPONSE_BYTES + 1)
+        with patch.object(price_alert.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "1 MiB safety limit"):
+                price_alert.fetch_price("bitcoin", "usd", 2)
+
     def test_fetch_price_reports_missing_market_data(self):
         response = unittest.mock.MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps({"other": {"usd": 1}}).encode()
