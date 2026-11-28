@@ -10,6 +10,20 @@ import os
 import time
 from urllib import parse, request
 
+def decimal_argument(value: str) -> Decimal:
+    try:
+        return Decimal(value)
+    except (InvalidOperation, ValueError) as exc:
+        raise argparse.ArgumentTypeError("must be a valid decimal number") from exc
+
+
+def decimal_environment(name: str, default: str = "NaN") -> Decimal:
+    try:
+        return Decimal(os.getenv(name, default))
+    except (InvalidOperation, ValueError) as exc:
+        raise SystemExit(f"{name} must contain a valid decimal value.") from exc
+
+
 API_URL = "https://api.coingecko.com/api/v3/simple/price"
 MAX_RESPONSE_BYTES = 1_048_576
 
@@ -19,7 +33,7 @@ def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
         raise ValueError("coin and currency must be non-empty strings")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not __import__("math").isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
-    query = parse.urlencode({"ids": coin, "vs_currencies": currency})
+    coin = coin.strip()\n    currency = currency.strip()\n    query = parse.urlencode({"ids": coin, "vs_currencies": currency})
     req = request.Request(f"{API_URL}?{query}", headers={"User-Agent": "CryptoPriceAlertCLI/1.0"})
     try:
         with request.urlopen(req, timeout=timeout) as resp:
@@ -45,8 +59,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Check crypto prices and trigger simple threshold alerts.")
     parser.add_argument("--coin", default=os.getenv("COIN_ID", "bitcoin"), help="CoinGecko coin ID.")
     parser.add_argument("--currency", default=os.getenv("QUOTE_CURRENCY", "usd"), help="Quote currency.")
-    parser.add_argument("--above", type=Decimal, default=Decimal(os.getenv("ALERT_ABOVE", "NaN")))
-    parser.add_argument("--below", type=Decimal, default=Decimal(os.getenv("ALERT_BELOW", "NaN")))
+    parser.add_argument("--above", type=decimal_argument, default=decimal_environment("ALERT_ABOVE"))
+    parser.add_argument("--below", type=decimal_argument, default=decimal_environment("ALERT_BELOW"))
     parser.add_argument("--interval", type=float, default=float(os.getenv("POLL_INTERVAL", "60")))
     parser.add_argument("--timeout", type=float, default=10.0)
     parser.add_argument("--watch", action="store_true", help="Keep polling until a configured threshold is reached.")
