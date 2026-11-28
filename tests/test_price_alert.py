@@ -23,6 +23,25 @@ class PriceAlertTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-empty"):
             price_alert.fetch_price("", "usd", 2)
 
+    def test_decimal_argument_returns_argparse_error_for_invalid_input(self):
+        import argparse
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, "valid decimal"):
+            price_alert.decimal_argument("not-a-number")
+
+    def test_decimal_environment_reports_invalid_configuration(self):
+        with patch.dict(os.environ, {"ALERT_ABOVE": "not-a-number"}):
+            with patch.object(sys, "argv", ["price_alert.py"]):
+                with self.assertRaisesRegex(SystemExit, "ALERT_ABOVE"):
+                    price_alert.parse_args()
+
+    def test_fetch_price_trims_identifiers_before_request(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"bitcoin":{"usd":42}}'
+        with patch.object(price_alert.request, "urlopen", return_value=response) as request_mock:
+            self.assertEqual(price_alert.fetch_price(" bitcoin ", " usd ", 2), Decimal("42"))
+        self.assertIn("ids=bitcoin", request_mock.call_args.args[0].full_url)
+        self.assertIn("vs_currencies=usd", request_mock.call_args.args[0].full_url)
+
     def test_evaluate_above_threshold(self):
         triggered, reason = price_alert.evaluate(Decimal("100.01"), Decimal("100"), Decimal("NaN"))
         self.assertTrue(triggered)
