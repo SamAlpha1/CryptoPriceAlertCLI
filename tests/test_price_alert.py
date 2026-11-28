@@ -7,6 +7,22 @@ import price_alert
 
 
 class PriceAlertTests(unittest.TestCase):
+
+    def test_fetch_price_rejects_nonpositive_and_nonfinite_values(self):
+        for raw in (b'{"token":{"usd":0}}', b'{"token":{"usd":-1}}', b'{"token":{"usd":NaN}}', b'{"token":{"usd":Infinity}}'):
+            response = unittest.mock.MagicMock()
+            response.__enter__.return_value.read.return_value = raw
+            with patch.object(price_alert.request, "urlopen", return_value=response):
+                with self.subTest(raw=raw), self.assertRaisesRegex((RuntimeError, ValueError), "Price unavailable|positive"):
+                    price_alert.fetch_price("token", "usd", 2)
+
+    def test_fetch_price_rejects_invalid_timeout_and_identifiers(self):
+        for timeout in (0, -1, float("nan"), float("inf"), True):
+            with self.subTest(timeout=timeout), self.assertRaisesRegex(ValueError, "timeout"):
+                price_alert.fetch_price("token", "usd", timeout)
+        with self.assertRaisesRegex(ValueError, "non-empty"):
+            price_alert.fetch_price("", "usd", 2)
+
     def test_evaluate_above_threshold(self):
         triggered, reason = price_alert.evaluate(Decimal("100.01"), Decimal("100"), Decimal("NaN"))
         self.assertTrue(triggered)
