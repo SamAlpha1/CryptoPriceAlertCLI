@@ -14,12 +14,19 @@ API_URL = "https://api.coingecko.com/api/v3/simple/price"
 
 
 def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
+    if not isinstance(coin, str) or not coin.strip() or not isinstance(currency, str) or not currency.strip():
+        raise ValueError("coin and currency must be non-empty strings")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not __import__("math").isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be a finite positive number")
     query = parse.urlencode({"ids": coin, "vs_currencies": currency})
     req = request.Request(f"{API_URL}?{query}", headers={"User-Agent": "CryptoPriceAlertCLI/1.0"})
     with request.urlopen(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode(), parse_float=Decimal, parse_int=Decimal)
     try:
-        return Decimal(str(body[coin][currency]))
+        price = Decimal(str(body[coin][currency]))
+        if not price.is_finite() or price <= 0:
+            raise ValueError("price must be a finite positive number")
+        return price
     except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
         raise RuntimeError(f"Price unavailable for coin={coin!r}, currency={currency!r}") from exc
 
@@ -52,13 +59,16 @@ def evaluate(price: Decimal, above: Decimal, below: Decimal) -> tuple[bool, str]
 
 def main() -> int:
     args = parse_args()
-    if args.interval < 1:
+    import math
+    if isinstance(args.interval, bool) or not math.isfinite(args.interval) or args.interval < 1:
         raise SystemExit("--interval must be at least 1 second.")
-    if args.timeout <= 0:
-        raise SystemExit("--timeout must be greater than zero.")
+    if isinstance(args.timeout, bool) or not math.isfinite(args.timeout) or args.timeout <= 0:
+        raise SystemExit("--timeout must be a finite number greater than zero.")
     for name, threshold in (("--above", args.above), ("--below", args.below)):
         if not threshold.is_finite() and not threshold.is_nan():
             raise SystemExit(f"{name} must be a finite decimal value.")
+        if threshold.is_finite() and threshold <= 0:
+            raise SystemExit(f"{name} must be greater than zero.")
 
     while True:
         price = fetch_price(args.coin, args.currency, args.timeout)
