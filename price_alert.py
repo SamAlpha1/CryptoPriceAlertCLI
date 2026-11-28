@@ -57,9 +57,18 @@ def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
         raise RuntimeError(f"Price unavailable for coin={coin!r}, currency={currency!r}") from exc
 
 
+def parse_coin_ids(primary_coin: str, coins: str | None = None) -> list[str]:
+    raw_ids = [primary_coin] if coins is None else coins.split(",")
+    coin_ids = [item.strip() for item in raw_ids]
+    if not coin_ids or any(not item for item in coin_ids):
+        raise ValueError("--coins must contain comma-separated, non-empty CoinGecko IDs.")
+    return list(dict.fromkeys(coin_ids))
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Check crypto prices and trigger simple threshold alerts.")
-    parser.add_argument("--coin", default=os.getenv("COIN_ID", "bitcoin"), help="CoinGecko coin ID.")
+    parser.add_argument("--coin", default=os.getenv("COIN_ID", "bitcoin"), help="Single CoinGecko coin ID (default: bitcoin).")
+    parser.add_argument("--coins", help="Comma-separated CoinGecko IDs to monitor in one watch loop.")
     parser.add_argument("--currency", default=os.getenv("QUOTE_CURRENCY", "usd"), help="Quote currency.")
     parser.add_argument("--above", type=decimal_argument, default=decimal_environment("ALERT_ABOVE"))
     parser.add_argument("--below", type=decimal_argument, default=decimal_environment("ALERT_BELOW"))
@@ -99,26 +108,33 @@ def main() -> int:
         raise SystemExit("--below must be lower than --above when both thresholds are set.")
     if args.watch and not (args.above.is_finite() or args.below.is_finite()):
         raise SystemExit("--watch requires at least one finite --above or --below threshold.")
-    if not args.coin.strip() or not args.currency.strip():
-        raise SystemExit("--coin and --currency must be non-empty.")
+    if not args.currency.strip():
+        raise SystemExit("--currency must be non-empty.")
+    try:
+        coin_ids = parse_coin_ids(args.coin, getattr(args, "coins", None))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
     while True:
-        price = fetch_price(args.coin, args.currency, args.timeout)
-        triggered, reason = evaluate(price, args.above, args.below)
-        payload = {
-            "coin": args.coin,
-            "currency": args.currency,
-            "price": str(price),
-            "triggered": triggered,
-            "reason": reason or None,
-        }
-        if args.json:
-            print(json.dumps(payload))
-        else:
-            marker = "ALERT" if triggered else "PRICE"
-            print(f"[{marker}] {args.coin} = {price:g} {args.currency.upper()}" + (f" ({reason})" if reason else ""))
+        triggered_any = False
+        for coin_id in coin_ids:
+            price = fetch_price(coin_id, args.currency, args.timeout)
+            triggered, reason = evaluate(price, args.above, args.below)
+            triggered_any = triggered_any or triggered
+            payload = {
+                "coin": coin_id,
+                "currency": args.currency,
+                "price": str(price),
+                "triggered": triggered,
+                "reason": reason or None,
+            }
+            if args.json:
+                print(json.dumps(payload))
+            else:
+                marker = "ALERT" if triggered else "PRICE"
+                print(f"[{marker}] {coin_id} = {price:g} {args.currency.upper()}" + (f" ({reason})" if reason else ""))
 
-        if triggered or not args.watch:
+        if triggered_any or not args.watch:
             return 0
         time.sleep(args.interval)
 
