@@ -33,7 +33,9 @@ def fetch_price(coin: str, currency: str, timeout: float) -> Decimal:
         raise ValueError("coin and currency must be non-empty strings")
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not __import__("math").isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
-    coin = coin.strip()\n    currency = currency.strip()\n    query = parse.urlencode({"ids": coin, "vs_currencies": currency})
+    coin = coin.strip()
+    currency = currency.strip()
+    query = parse.urlencode({"ids": coin, "vs_currencies": currency})
     req = request.Request(f"{API_URL}?{query}", headers={"User-Agent": "CryptoPriceAlertCLI/1.0"})
     try:
         with request.urlopen(req, timeout=timeout) as resp:
